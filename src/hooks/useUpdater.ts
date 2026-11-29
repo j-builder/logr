@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { check, type Update } from "@tauri-apps/plugin-updater";
 import { relaunch } from "@tauri-apps/plugin-process";
 
@@ -11,6 +11,7 @@ export type UpdaterState =
 
 export function useUpdater() {
   const [state, setState] = useState<UpdaterState>({ phase: "idle" });
+  const installing = useRef(false);
 
   useEffect(() => {
     const timer = setTimeout(async () => {
@@ -27,8 +28,10 @@ export function useUpdater() {
   }, []);
 
   const install = async () => {
-    if (state.phase !== "available") return;
+    if (state.phase !== "available" || installing.current) return;
     const { update } = state;
+    installing.current = true;
+    setState({ phase: "downloading", progress: 0 });
 
     try {
       let downloaded = 0;
@@ -50,6 +53,8 @@ export function useUpdater() {
       await relaunch();
     } catch (e) {
       setState({ phase: "error", message: String(e) });
+    } finally {
+      installing.current = false;
     }
   };
 

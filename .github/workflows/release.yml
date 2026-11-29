@@ -160,8 +160,16 @@ jobs:
 
           $signingKey = $env:TAURI_SIGNING_PRIVATE_KEY -replace "`r|`n", ""
           npx tauri signer sign --private-key $signingKey $zip
+          if ($LASTEXITCODE -ne 0) { throw "Could not sign MSI updater" }
 
-          gh release upload "${{ github.ref_name }}" $zip "$zip.sig" --repo "${{ github.repository }}" --clobber
+          $nsisDir = "src-tauri\target\${{ matrix.target }}\release\bundle\nsis"
+          $nsis = @(Get-ChildItem $nsisDir -Filter "*-setup.exe")
+          if ($nsis.Count -ne 1) { throw "Expected one NSIS installer in $nsisDir" }
+          $exe = $nsis[0].FullName
+          npx tauri signer sign --private-key $signingKey $exe
+          if ($LASTEXITCODE -ne 0) { throw "Could not sign NSIS updater" }
+
+          gh release upload "${{ github.ref_name }}" $zip "$zip.sig" "$exe.sig" --repo "${{ github.repository }}" --clobber
 
   generate-updater-json:
     needs: build
@@ -189,6 +197,9 @@ jobs:
           WIN_SIG_FILE=$(ls /tmp/sigs/*.msi.zip.sig | head -1)
           WIN_SIG=$(cat "$WIN_SIG_FILE")
           WIN_ZIP_NAME=$(basename "$WIN_SIG_FILE" .sig)
+          NSIS_SIG_FILE="/tmp/sigs/Logr_${VERSION}_x64-setup.exe.sig"
+          NSIS_SIG=$(cat "$NSIS_SIG_FILE")
+          NSIS_NAME=$(basename "$NSIS_SIG_FILE" .sig)
 
           PUB_DATE=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
 
@@ -201,6 +212,8 @@ jobs:
             --arg mac_x64_url "${BASE_URL}/Logr_x64.app.tar.gz" \
             --arg win_sig "$WIN_SIG" \
             --arg win_url "${BASE_URL}/${WIN_ZIP_NAME}" \
+            --arg nsis_sig "$NSIS_SIG" \
+            --arg nsis_url "${BASE_URL}/${NSIS_NAME}" \
             '{
               version: $version,
               notes: "",
@@ -208,7 +221,9 @@ jobs:
               platforms: {
                 "darwin-aarch64": { signature: $mac_aarch64_sig, url: $mac_aarch64_url },
                 "darwin-x86_64":  { signature: $mac_x64_sig,    url: $mac_x64_url },
-                "windows-x86_64": { signature: $win_sig,        url: $win_url }
+                "windows-x86_64-msi": { signature: $win_sig, url: $win_url },
+                "windows-x86_64-nsis": { signature: $nsis_sig, url: $nsis_url },
+                "windows-x86_64": { signature: $win_sig, url: $win_url }
               }
             }' > /tmp/latest.json
 

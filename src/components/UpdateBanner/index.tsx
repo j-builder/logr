@@ -41,7 +41,7 @@ export default function UpdateBanner({ state, install, dismiss }: UpdateBannerPr
                 {t("update.available")}
               </div>
               <div className="text-xs" style={{ color: "var(--color-text-secondary)", marginTop: 2 }}>
-                v{state.update.version}
+                v{state.update.currentVersion} → v{state.update.version}
               </div>
             </div>
             <button
